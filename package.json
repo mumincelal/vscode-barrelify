@@ -1,5 +1,5 @@
 {
-  "name": "vscode-barrelify",
+  "name": "barrelify",
   "displayName": "Barrelify",
   "description": "Streamlines project's organization by automatically generating barrel files",
   "version": "1.3.0",
