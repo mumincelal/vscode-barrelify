@@ -1,110 +1,65 @@
-import * as vscode from 'vscode';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as vscode from "vscode";
+import { type FolderListing, getBarrelFileName, renderBarrel } from "./barrel";
 
-export const createBarrelFile = async (fileNames: string[], barrelFilePath: string) => {
-  try {
-    const exportStatements = getExportStatements(fileNames);
-    writeFile(barrelFilePath, exportStatements.join('\n'));
+export type BarrelResult = "created" | "updated" | "unchanged" | "empty";
 
-    vscode.window.showInformationMessage('Barrel file created successfully.');
-  } catch (error) {
-    vscode.window.showErrorMessage('Error creating barrel file. Please check the console for details.');
-  }
-};
-
-export const updateBarrelFile = async (barrelFileName: string, barrelFilePath: string, fileNames: string[]) => {
-  try {
-    const barrelFileContent = readFile(barrelFilePath);
-
-    const fileNamesExceptBarrelFile = fileNames.filter((fileName) => fileName !== barrelFileName);
-    const exportStatements = getExportStatements(fileNamesExceptBarrelFile);
-    const currentExportStatements = removeUnusedExports(barrelFileContent, exportStatements);
-
-    const newExportStatements = exportStatements.filter(
-      (exportStatement) => !barrelFileContent.includes(exportStatement)
-    );
-
-    const updatedBarrelFileContent = [ ...currentExportStatements, ...newExportStatements ].sort().join('\n');
-
-    if (updatedBarrelFileContent !== barrelFileContent) {
-      writeFile(barrelFilePath, updatedBarrelFileContent);
-
-      vscode.window.showInformationMessage('Barrel file updated successfully.');
-    } else {
-      vscode.window.showInformationMessage('Barrel file is up to date.');
-    }
-  } catch (error) {
-    vscode.window.showErrorMessage('Error updating barrel file. Please check the console for details.');
-  }
-};
-
-const readFile = (filePath: string) => fs.readFileSync(filePath, 'utf8').trim();
-const writeFile = (filePath: string, data: string) => fs.writeFileSync(filePath, data);
-
-const getExportStatements = (fileNames: string[]) =>
-  fileNames.map((fileName) => `export * from './${fileName.replace(/\.(tsx?|jsx?)$/, '')}';`);
-
-const removeUnusedExports = (fileContent: string, exportStatements: string[]): string[] =>
-  fileContent
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => !line.startsWith('export * from') || exportStatements.includes(line))
-    .sort();
-
-export const getFilesInFolder = (entries: [ string, vscode.FileType ][]) => {
-  const files = entries.filter(([ _, type ]) => type === vscode.FileType.File);
-  const fileNames = files.map(([ fileName ]) => fileName);
-
-  return fileNames;
-};
-
-export const getPreferredExtension = (folderPath: string) => {
-  const entries = fs.readdirSync(folderPath);
-  const files = entries.filter((entry) => fs.statSync(path.join(folderPath, entry)).isFile);
-
-  const extensions = files.map((file) => path.extname(file));
-
-  const preferredExtension = getMostRepetitiveValue(extensions);
-
-  return preferredExtension;
-};
-
-const getMostRepetitiveValue = (values: string[]) => {
-  const frequencyMap: Record<string, number> = values.reduce(
-    (acc, value) => {
-      acc[ value ] = (acc[ value ] || 0) + 1;
-      return acc;
-    },
-    {} as Record<string, number>
+const readFolder = async (folderPath: string): Promise<FolderListing> => {
+  const entries = await vscode.workspace.fs.readDirectory(
+    vscode.Uri.file(folderPath)
   );
+  const namesOf = (wanted: vscode.FileType) =>
+    entries.filter(([, type]) => type === wanted).map(([name]) => name);
 
-  const [ mostRepetitiveValue ] = Object.entries(frequencyMap).reduce(
-    (max, [ value, frequency ]) => (frequency > max[ 1 ] ? [ value, frequency ] : max),
-    [ '', 0 ]
-  );
-
-  return mostRepetitiveValue;
+  return {
+    files: namesOf(vscode.FileType.File),
+    folders: namesOf(vscode.FileType.Directory)
+  };
 };
 
-export const isMultiRootWorkspace = () =>
-  vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 1;
-export const isSingleRootWorkspace = () =>
-  vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length === 1;
+export const generateBarrel = async (
+  folderPath: string
+): Promise<BarrelResult> => {
+  const listing = await readFolder(folderPath);
+  const barrelFileName = getBarrelFileName(listing.files);
 
-export const getAllSubFolders = async (directory: string, root: string): Promise<string[]> => {
-  const files = await vscode.workspace.fs.readDirectory(vscode.Uri.file(directory));
+  if (!barrelFileName) {
+    return "empty";
+  }
 
+  const barrelFilePath = path.join(folderPath, barrelFileName);
+  const exists = listing.files.includes(barrelFileName);
+  const existing = exists ? fs.readFileSync(barrelFilePath, "utf8") : "";
+  const content = renderBarrel(existing, listing);
+
+  // Trailing whitespace alone is a formatter's business, not a reason to write.
+  if (exists && content.trim() === existing.trim()) {
+    return "unchanged";
+  }
+
+  fs.writeFileSync(barrelFilePath, content);
+
+  return exists ? "updated" : "created";
+};
+
+const isIgnoredFolder = (name: string) =>
+  name === "node_modules" || name.startsWith(".");
+
+export const getAllSubFolders = async (
+  directory: string,
+  root: string
+): Promise<string[]> => {
+  const { folders } = await readFolder(directory);
   const subFolders: string[] = [];
 
-  for (const [ file, type ] of files) {
-    if (type === vscode.FileType.Directory) {
-      const absolutePath = path.join(directory, file);
-      const relativePath = path.relative(root, absolutePath);
-      const childFolders = await getAllSubFolders(absolutePath, root);
+  for (const folder of folders.filter((name) => !isIgnoredFolder(name))) {
+    const absolutePath = path.join(directory, folder);
 
-      subFolders.push(relativePath, ...childFolders);
-    }
+    subFolders.push(
+      path.relative(root, absolutePath),
+      ...(await getAllSubFolders(absolutePath, root))
+    );
   }
 
   return subFolders;

@@ -14,9 +14,7 @@
   "engines": {
     "vscode": "^1.125.0"
   },
-  "categories": [
-    "Other"
-  ],
+  "categories": ["Other"],
   "keywords": [],
   "icon": "images/icon.png",
   "activationEvents": [],
@@ -34,6 +32,11 @@
         "title": "Execute Barrel File (Watch)"
       },
       {
+        "command": "barrelify.stopWatcherBarrel",
+        "category": "Barrelify",
+        "title": "Stop Watching Folders"
+      },
+      {
         "command": "barrelify.executeBarrel",
         "category": "Barrelify",
         "title": "Execute Barrel File"
@@ -49,6 +52,7 @@
       "explorer/context": [
         {
           "command": "barrelify.executeBarrel",
+          "when": "explorerResourceIsFolder",
           "group": "2_barrelify"
         }
       ]
@@ -65,7 +69,7 @@
     "format": "biome format --write",
     "check": "biome check --write",
     "migrate": "biome migrate --write",
-    "test": "vscode-test",
+    "test": "mocha \"out/test/**/*.test.js\"",
     "prepare": "husky"
   },
   "devDependencies": {

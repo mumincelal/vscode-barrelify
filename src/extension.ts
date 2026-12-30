@@ -1,227 +1,120 @@
-import * as vscode from 'vscode';
-import * as fs from 'fs';
-import * as path from 'path';
-import {
-  createBarrelFile,
-  getAllSubFolders,
-  getFilesInFolder,
-  getPreferredExtension,
-  isMultiRootWorkspace,
-  isSingleRootWorkspace,
-  updateBarrelFile
-} from './utils';
+import * as path from "node:path";
+import * as vscode from "vscode";
+import { type BarrelResult, generateBarrel, getAllSubFolders } from "./utils";
+import { BarrelWatchers } from "./watcher";
+
+const RESULT_MESSAGES: Record<BarrelResult, string> = {
+  created: "Barrel file created successfully.",
+  updated: "Barrel file updated successfully.",
+  unchanged: "Barrel file is up to date.",
+  empty: "No files to export in this folder."
+};
 
 export function activate(context: vscode.ExtensionContext) {
-  register(context, (uri?: vscode.Uri) => executeBarrel(uri), 'executeBarrel');
-  register(context, (uri?: vscode.Uri) => executeStepwiseBarrel(uri), 'executeStepwiseBarrel');
-  register(context, (uri?: vscode.Uri) => executeWatcherBarrel(uri), 'executeWatcherBarrel');
+  const watchers = new BarrelWatchers(handleError);
+
+  context.subscriptions.push(watchers);
+
+  register(context, "executeBarrel", executeBarrel);
+  register(context, "executeStepwiseBarrel", executeStepwiseBarrel);
+  register(context, "executeWatcherBarrel", () =>
+    executeWatcherBarrel(watchers)
+  );
+  register(context, "stopWatcherBarrel", () => stopWatcherBarrel(watchers));
 }
 
 const register = (
   context: vscode.ExtensionContext,
-  command: (uri?: vscode.Uri) => Promise<void>,
-  commandName: string
+  commandName: string,
+  command: (uri?: vscode.Uri) => Promise<void>
 ) => {
-  const proxy = (args: never) => command(args).catch(handleError);
-  const disposable = vscode.commands.registerCommand(`barrelify.${commandName}`, proxy);
-
-  context.subscriptions.push(disposable);
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      `barrelify.${commandName}`,
+      (uri?: vscode.Uri) => command(uri).catch(handleError)
+    )
+  );
 };
 
 const handleError = (error: Error) => {
-  if (error?.message) {
-    vscode.window.showErrorMessage(error.message);
+  vscode.window.showErrorMessage(`Barrelify: ${error.message}`);
+};
+
+const generateAndReport = async (folderPath: string) => {
+  const result = await generateBarrel(folderPath);
+
+  vscode.window.showInformationMessage(RESULT_MESSAGES[result]);
+};
+
+const pickWorkspaceFolder = async () => {
+  const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
+
+  return workspaceFolders.length > 1
+    ? vscode.window.showWorkspaceFolderPick()
+    : workspaceFolders[0];
+};
+
+const pickFolder = async (): Promise<string | undefined> => {
+  const workspaceFolder = await pickWorkspaceFolder();
+
+  if (!workspaceFolder) {
+    return undefined;
   }
 
-  return error;
+  const rootPath = workspaceFolder.uri.fsPath;
+  const subFolders = await getAllSubFolders(rootPath, rootPath);
+  const selected = await vscode.window.showQuickPick(
+    [
+      { label: "/", description: "- workspace root" },
+      ...subFolders.map((label) => ({ label }))
+    ],
+    { placeHolder: "Select a folder to create a barrel file in" }
+  );
+
+  return selected && path.join(rootPath, selected.label);
 };
 
 const executeBarrel = async (uri?: vscode.Uri) => {
-  if (uri && uri.scheme === 'file') {
-    const entries = await vscode.workspace.fs.readDirectory(uri);
-
-    const fileNames = getFilesInFolder(entries);
-    const folderPath = uri.fsPath;
-    const preferredExtension = getPreferredExtension(folderPath);
-    const barrelFileName = `index${preferredExtension}`;
-    const barrelFilePath = path.join(folderPath, barrelFileName);
-
-    fs.existsSync(barrelFilePath)
-      ? updateBarrelFile(barrelFileName, barrelFilePath, fileNames)
-      : createBarrelFile(fileNames, barrelFilePath);
+  if (uri?.scheme === "file") {
+    await generateAndReport(uri.fsPath);
   }
 };
 
-const executeStepwiseBarrel = async (_?: vscode.Uri) => {
-  if (isMultiRootWorkspace()) {
-    const workspaceFolder = await vscode.window.showWorkspaceFolderPick();
+const executeStepwiseBarrel = async () => {
+  const folderPath = await pickFolder();
 
-    if (workspaceFolder) {
-      const rootPath = workspaceFolder.uri.fsPath;
-
-      const subFolders = await getAllSubFolders(rootPath, rootPath);
-
-      const quickPickItems = ['/', ...subFolders].map((subFolder) => ({
-        label: subFolder,
-        description: path.basename(subFolder) ? '' : '- workspace root'
-      }));
-
-      try {
-        const selected = await vscode.window.showQuickPick(quickPickItems, {
-          placeHolder: 'Select a folder to create a barrel file in'
-        });
-
-        if (selected) {
-          const folderPath = path.join(rootPath, selected.label);
-          const entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(folderPath));
-
-          const fileNames = getFilesInFolder(entries);
-          const preferredExtension = getPreferredExtension(folderPath);
-          const barrelFileName = `index${preferredExtension}`;
-          const barrelFilePath = path.join(folderPath, barrelFileName);
-
-          fs.existsSync(barrelFilePath)
-            ? updateBarrelFile(barrelFileName, barrelFilePath, fileNames)
-            : createBarrelFile(fileNames, barrelFilePath);
-        }
-      } catch (error) {
-        throw new Error(JSON.stringify(error));
-      }
-    }
-  } else if (isSingleRootWorkspace()) {
-    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-
-    if (workspaceFolder) {
-      const rootPath = workspaceFolder.uri.fsPath;
-
-      const subFolders = await getAllSubFolders(rootPath, rootPath);
-
-      const quickPickItems = ['/', ...subFolders].map((subFolder) => ({
-        label: subFolder,
-        description: path.basename(subFolder) ? '' : '- workspace root'
-      }));
-
-      try {
-        const selected = await vscode.window.showQuickPick(quickPickItems, {
-          placeHolder: 'Select a folder to create a barrel file in'
-        });
-
-        if (selected) {
-          const folderPath = path.join(rootPath, selected.label);
-          const entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(folderPath));
-
-          const fileNames = getFilesInFolder(entries);
-          const preferredExtension = getPreferredExtension(folderPath);
-          const barrelFileName = `index${preferredExtension}`;
-          const barrelFilePath = path.join(folderPath, barrelFileName);
-
-          fs.existsSync(barrelFilePath)
-            ? updateBarrelFile(barrelFileName, barrelFilePath, fileNames)
-            : createBarrelFile(fileNames, barrelFilePath);
-        }
-      } catch (error) {
-        throw new Error(JSON.stringify(error));
-      }
-    }
+  if (folderPath) {
+    await generateAndReport(folderPath);
   }
 };
 
-const executeWatcherBarrel = async (_?: vscode.Uri) => {
-  if (isMultiRootWorkspace()) {
-    const workspaceFolder = await vscode.window.showWorkspaceFolderPick();
+const executeWatcherBarrel = async (watchers: BarrelWatchers) => {
+  const folderPath = await pickFolder();
 
-    if (workspaceFolder) {
-      const rootPath = workspaceFolder.uri.fsPath;
+  if (folderPath) {
+    await generateBarrel(folderPath);
+    watchers.start(folderPath);
+    vscode.window.showInformationMessage(
+      `Watching ${vscode.workspace.asRelativePath(folderPath)} for changes`
+    );
+  }
+};
 
-      const subFolders = await getAllSubFolders(rootPath, rootPath);
+const stopWatcherBarrel = async (watchers: BarrelWatchers) => {
+  if (!watchers.folders.length) {
+    vscode.window.showInformationMessage("No folders are being watched.");
+    return;
+  }
 
-      const quickPickItems = ['/', ...subFolders].map((subFolder) => ({
-        label: subFolder,
-        description: path.basename(subFolder) ? '' : '- workspace root'
-      }));
+  const selected = await vscode.window.showQuickPick(
+    watchers.folders.map((folderPath) => ({
+      label: vscode.workspace.asRelativePath(folderPath),
+      folderPath
+    })),
+    { canPickMany: true, placeHolder: "Select folders to stop watching" }
+  );
 
-      try {
-        const selected = await vscode.window.showQuickPick(quickPickItems, {
-          placeHolder: 'Select a folder to create a barrel file in'
-        });
-
-        if (selected) {
-          const watcher = vscode.workspace.createFileSystemWatcher(
-            new vscode.RelativePattern(rootPath, `${selected.label}/**`)
-          );
-
-          watcher.onDidChange(async () => {
-            const folderPath = path.join(rootPath, selected.label);
-            const entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(folderPath));
-
-            const fileNames = getFilesInFolder(entries);
-            const preferredExtension = getPreferredExtension(folderPath);
-            const barrelFileName = `index${preferredExtension}`;
-            const barrelFilePath = path.join(folderPath, barrelFileName);
-
-            fs.existsSync(barrelFilePath)
-              ? updateBarrelFile(barrelFileName, barrelFilePath, fileNames)
-              : createBarrelFile(fileNames, barrelFilePath);
-          });
-
-          vscode.window.showInformationMessage(`Watching ${selected.label} for changes`);
-        }
-      } catch (error) {
-        throw new Error(JSON.stringify(error));
-      }
-    }
-  } else if (isSingleRootWorkspace()) {
-    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-
-    if (workspaceFolder) {
-      const rootPath = workspaceFolder.uri.fsPath;
-
-      const subFolders = await getAllSubFolders(rootPath, rootPath);
-
-      const quickPickItems = ['/', ...subFolders].map((subFolder) => ({
-        label: subFolder,
-        description: path.basename(subFolder) ? '' : '- workspace root'
-      }));
-
-      try {
-        const selected = await vscode.window.showQuickPick(quickPickItems, {
-          placeHolder: 'Select a folder to create a barrel file in'
-        });
-
-        if (selected) {
-          const watcher = vscode.workspace.createFileSystemWatcher(
-            new vscode.RelativePattern(rootPath, `${selected.label}/**`)
-          );
-
-          watcher.onDidCreate(async () => {
-            const folderPath = path.join(rootPath, selected.label);
-            const entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(folderPath));
-            const fileNames = getFilesInFolder(entries);
-            const preferredExtension = getPreferredExtension(folderPath);
-            const barrelFileName = `index${preferredExtension}`;
-            const barrelFilePath = path.join(folderPath, barrelFileName);
-            fs.existsSync(barrelFilePath)
-              ? updateBarrelFile(barrelFileName, barrelFilePath, fileNames)
-              : createBarrelFile(fileNames, barrelFilePath);
-          });
-
-          watcher.onDidDelete(async () => {
-            const folderPath = path.join(rootPath, selected.label);
-            const entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(folderPath));
-            const fileNames = getFilesInFolder(entries);
-            const preferredExtension = getPreferredExtension(folderPath);
-            const barrelFileName = `index${preferredExtension}`;
-            const barrelFilePath = path.join(folderPath, barrelFileName);
-            fs.existsSync(barrelFilePath)
-              ? updateBarrelFile(barrelFileName, barrelFilePath, fileNames)
-              : createBarrelFile(fileNames, barrelFilePath);
-          });
-
-          vscode.window.showInformationMessage(`Watching ${selected.label} for changes`);
-        }
-      } catch (error) {
-        throw new Error(JSON.stringify(error));
-      }
-    }
+  for (const { folderPath } of selected ?? []) {
+    watchers.stop(folderPath);
   }
 };

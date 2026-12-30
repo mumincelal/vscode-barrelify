@@ -7,7 +7,7 @@
 ### Using the context menu
 
 - Right click on a folder in the Explorer pane.
-- Select this command: `Create/Update Barrel File`.
+- Select this command: `Execute Barrel File`.
 - This command will create a barrel file in the selected folder if barrel file does not exist.
 - If the barrel file already exists, command will update barrel file.
 
@@ -25,6 +25,13 @@
 - This command will create a barrel file in the selected folder if barrel file does not exist.
 - If the barrel file already exists, command will update barrel file.
 - This command will watch the selected folder and update barrel file when a file is created, deleted or renamed.
+- To stop watching, select `Barrelify: Stop Watching Folders`.
+
+### What gets exported
+
+- Every `.ts`, `.tsx`, `.js` and `.jsx` file in the folder, except `index.*`, `*.d.ts`, `*.test.*` and `*.spec.*`.
+- Anything you write in the barrel file by hand is kept as it is.
+- To keep a file out of the barrel file, comment its line out: `// export * from './internal';`.
 
 ## Changelog
 
