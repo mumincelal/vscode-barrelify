@@ -17,7 +17,7 @@
   "categories": ["Other"],
   "keywords": [],
   "icon": "images/icon.png",
-  "activationEvents": [],
+  "activationEvents": ["onStartupFinished"],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
@@ -25,6 +25,11 @@
         "command": "barrelify.executeStepwiseBarrel",
         "category": "Barrelify",
         "title": "Execute Barrel File"
+      },
+      {
+        "command": "barrelify.executeRecursiveBarrel",
+        "category": "Barrelify",
+        "title": "Execute Barrel File (Recursive)"
       },
       {
         "command": "barrelify.executeWatcherBarrel",
@@ -53,9 +58,88 @@
         {
           "command": "barrelify.executeBarrel",
           "when": "explorerResourceIsFolder",
-          "group": "2_barrelify"
+          "group": "2_barrelify@1"
+        },
+        {
+          "command": "barrelify.executeRecursiveBarrel",
+          "when": "explorerResourceIsFolder",
+          "group": "2_barrelify@2"
         }
       ]
+    },
+    "configuration": {
+      "title": "Barrelify",
+      "properties": {
+        "barrelify.exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["*.test.*", "*.spec.*"],
+          "scope": "resource",
+          "description": "File names to leave out of barrel files. Supports *, ? and {a,b}. Matches names, not paths. Barrel and .d.ts files are always left out."
+        },
+        "barrelify.excludeFolders": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [
+            "node_modules",
+            "dist",
+            "out",
+            "build",
+            "coverage",
+            "__tests__",
+            "__mocks__"
+          ],
+          "scope": "resource",
+          "description": "Folder names to skip in the folder list, in recursive runs and in subfolder exports. Folders starting with a dot are always skipped."
+        },
+        "barrelify.quoteStyle": {
+          "type": "string",
+          "enum": ["single", "double"],
+          "default": "single",
+          "scope": "resource",
+          "description": "Quotes used in generated exports."
+        },
+        "barrelify.semicolons": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "End generated exports with a semicolon."
+        },
+        "barrelify.importExtension": {
+          "type": "string",
+          "enum": ["none", "js"],
+          "enumDescriptions": [
+            "./button",
+            "./button.js, as Node.js ES modules need"
+          ],
+          "default": "none",
+          "scope": "resource",
+          "description": "File extension used in generated paths."
+        },
+        "barrelify.exportStyle": {
+          "type": "string",
+          "enum": ["star", "named"],
+          "enumDescriptions": [
+            "export * from './button'",
+            "export { Button } from './button' and export type { ButtonProps } from './button'"
+          ],
+          "default": "star",
+          "scope": "resource",
+          "description": "Export everything with a star, or list each name. Files whose exports cannot be listed reliably still use a star."
+        },
+        "barrelify.exportDefaults": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Also export default exports by name: export { default as Button } from './button'."
+        },
+        "barrelify.exportSubfolders": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Also export subfolders that have their own barrel file. Recursive runs always do this."
+        }
+      }
     }
   },
   "scripts": {

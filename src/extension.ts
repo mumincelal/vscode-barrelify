@@ -1,6 +1,11 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { type BarrelResult, generateBarrel, getAllSubFolders } from "./utils";
+import {
+  type BarrelResult,
+  generateBarrel,
+  generateBarrelTree,
+  getAllSubFolders
+} from "./utils";
 import { BarrelWatchers } from "./watcher";
 
 const RESULT_MESSAGES: Record<BarrelResult, string> = {
@@ -11,12 +16,14 @@ const RESULT_MESSAGES: Record<BarrelResult, string> = {
 };
 
 export function activate(context: vscode.ExtensionContext) {
-  const watchers = new BarrelWatchers(handleError);
+  const watchers = new BarrelWatchers(context.workspaceState, handleError);
 
   context.subscriptions.push(watchers);
+  watchers.restore();
 
   register(context, "executeBarrel", executeBarrel);
   register(context, "executeStepwiseBarrel", executeStepwiseBarrel);
+  register(context, "executeRecursiveBarrel", executeRecursiveBarrel);
   register(context, "executeWatcherBarrel", () =>
     executeWatcherBarrel(watchers)
   );
@@ -86,6 +93,22 @@ const executeStepwiseBarrel = async () => {
   if (folderPath) {
     await generateAndReport(folderPath);
   }
+};
+
+const executeRecursiveBarrel = async (uri?: vscode.Uri) => {
+  const folderPath = uri?.scheme === "file" ? uri.fsPath : await pickFolder();
+
+  if (!folderPath) {
+    return;
+  }
+
+  const results = await generateBarrelTree(folderPath);
+  const count = (wanted: BarrelResult) =>
+    results.filter((result) => result === wanted).length;
+
+  vscode.window.showInformationMessage(
+    `Barrel files: ${count("created")} created, ${count("updated")} updated, ${count("unchanged")} up to date.`
+  );
 };
 
 const executeWatcherBarrel = async (watchers: BarrelWatchers) => {
