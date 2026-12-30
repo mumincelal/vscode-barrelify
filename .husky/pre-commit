@@ -1,1 +1,1 @@
-npx lint staged && npx tsc -p ./ && npx rimraf out
+npx lint-staged && npx tsc -p ./ && npx rimraf out
