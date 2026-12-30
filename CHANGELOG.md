@@ -1,3 +1,17 @@
+# [1.4.0](https://github.com/mumincelal/vscode-barrelify/compare/v1.3.0...v1.4.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* stop corrupting barrel files and repair watch mode ([6ff8772](https://github.com/mumincelal/vscode-barrelify/commit/6ff8772c168f7bb911f39500f173b3c2dc0a50bb))
+* update project name and links in README and package.json ([db94af9](https://github.com/mumincelal/vscode-barrelify/commit/db94af93116a17ad30493f1cd8eb558c86f4aa8e))
+
+
+### Features
+
+* add settings, recursive command and persistent watches ([3f0fe78](https://github.com/mumincelal/vscode-barrelify/commit/3f0fe78c39f75c1897567699b4bd85b0fa86bcd1))
+* implement GitHub Actions workflows for build and release processes ([ddceaf9](https://github.com/mumincelal/vscode-barrelify/commit/ddceaf93d59ff8bf91a1f0bf601dbd768788a723))
+
 # [1.3.0](https://github.com/mumincelal/barrelify/compare/v1.2.0...v1.3.0) (2023-12-10)
 
 
