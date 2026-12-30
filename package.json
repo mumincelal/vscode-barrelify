@@ -72,14 +72,18 @@
       "properties": {
         "barrelify.exclude": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": ["*.test.*", "*.spec.*"],
           "scope": "resource",
           "description": "File names to leave out of barrel files. Supports *, ? and {a,b}. Matches names, not paths. Barrel and .d.ts files are always left out."
         },
         "barrelify.excludeFolders": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [
             "node_modules",
             "dist",
@@ -180,5 +184,5 @@
     "semantic-release-vsce": "^6.1.5",
     "typescript": "^7.0.2"
   },
-  "packageManager": "pnpm@10.15.1"
+  "packageManager": "pnpm@12.30.1"
 }
